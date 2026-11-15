@@ -46,8 +46,10 @@ Route::middleware(['auth'])->group(function () {
     // Room Details Route (Accessible to All Auth Users/Staff)
     Route::get('/admin/rooms/details', [RoomController::class, 'details'])->name('admin.rooms.details');
 
-    // Custom Holiday Routes
+    // Custom Holiday & Weekend Rate Routes
+    Route::get('/admin/holidays', [HolidayController::class, 'index'])->name('admin.holidays.index');
     Route::post('/admin/holidays', [HolidayController::class, 'store'])->name('admin.holidays.store');
+    Route::put('/admin/holidays/{holiday}', [HolidayController::class, 'update'])->name('admin.holidays.update');
     Route::delete('/admin/holidays/{holiday}', [HolidayController::class, 'destroy'])->name('admin.holidays.destroy');
 
     // Room Maintenance Routes

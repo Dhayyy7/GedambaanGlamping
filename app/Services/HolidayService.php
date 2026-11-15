@@ -16,7 +16,7 @@ class HolidayService
     protected const CACHE_KEY = 'indonesia_national_holidays_';
 
     /**
-     * Get array of national holiday date strings (Y-m-d) for a given year.
+     * Get array of national holiday & custom weekend date strings (Y-m-d) for a given year.
      *
      * @param int|null $year
      * @return array<string> Array of date strings 'YYYY-MM-DD'
@@ -26,9 +26,18 @@ class HolidayService
         $year = $year ?? (int) date('Y');
         $cacheKey = self::CACHE_KEY . $year;
 
-        return Cache::remember($cacheKey, now()->addDays(7), function () use ($year) {
-            return $this->syncHolidaysFromApi($year);
+        // Ensure default/API national holidays for this year are synced once per cache period
+        Cache::remember($cacheKey, now()->addDays(7), function () use ($year) {
+            $this->syncHolidaysFromApi($year);
+            return true;
         });
+
+        // Always read live holiday & custom weekend dates from DB so manual inputs reflect immediately
+        return Holiday::whereYear('date', $year)
+            ->pluck('date')
+            ->map(fn($d) => $d instanceof Carbon ? $d->format('Y-m-d') : Carbon::parse($d)->format('Y-m-d'))
+            ->values()
+            ->toArray();
     }
 
     /**
@@ -48,10 +57,10 @@ class HolidayService
      */
     public function syncHolidaysFromApi(int $year): array
     {
-        // 1. Seed built-in standard Indonesian national holidays
+        // 1. Seed built-in standard Indonesian national holidays without overwriting custom inputs
         $defaultHolidays = $this->getDefaultHolidays($year);
         foreach ($defaultHolidays as $dateStr => $name) {
-            Holiday::updateOrCreate(
+            Holiday::firstOrCreate(
                 ['date' => $dateStr],
                 ['name' => $name, 'is_national_holiday' => true]
             );
@@ -69,7 +78,7 @@ class HolidayService
                             $dateStr = Carbon::parse($item['tanggal'])->format('Y-m-d');
                             $name = $item['keterangan'] ?? 'Hari Libur Nasional';
                             
-                            Holiday::updateOrCreate(
+                            Holiday::firstOrCreate(
                                 ['date' => $dateStr],
                                 ['name' => $name, 'is_national_holiday' => true]
                             );
@@ -84,7 +93,7 @@ class HolidayService
         // 3. Return all holiday dates from DB for this year
         return Holiday::whereYear('date', $year)
             ->pluck('date')
-            ->map(fn($d) => $d->format('Y-m-d'))
+            ->map(fn($d) => $d instanceof Carbon ? $d->format('Y-m-d') : Carbon::parse($d)->format('Y-m-d'))
             ->toArray();
     }
 

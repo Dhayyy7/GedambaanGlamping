@@ -564,6 +564,14 @@
                     <i class="fa-solid fa-calendar-days"></i>
                     <span>Detail Kamar</span>
                 </a>
+                <ul style="list-style: none; padding-left: 1.35rem; margin-top: 0.2rem; margin-bottom: 0.35rem;">
+                    <li>
+                        <a href="{{ route('admin.holidays.index') }}" class="nav-link {{ request()->routeIs('admin.holidays.*') ? 'active' : '' }}" style="padding: 0.55rem 0.85rem; font-size: 0.83rem; border-left: 2px solid {{ request()->routeIs('admin.holidays.*') ? '#818cf8' : 'rgba(148, 163, 184, 0.25)' }}; border-radius: 0 8px 8px 0;">
+                            <i class="fa-solid fa-calendar-plus" style="font-size: 0.9rem;"></i>
+                            <span>Input Weekend & Libur</span>
+                        </a>
+                    </li>
+                </ul>
             </li>
 
             @if(Auth::check() && Auth::user()->role_user === 'Super Admin')

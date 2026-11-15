@@ -34,7 +34,11 @@ class RoomController extends Controller
         $calYear = (int) $request->input('cal_year', date('Y'));
         $holidayService = app(\App\Services\HolidayService::class);
         $holidayDates = $holidayService->getHolidayDates($calYear);
-        $allHolidays = \App\Models\Holiday::orderBy('date', 'desc')->get();
+
+        // Order custom manual weekend inputs first, then current year holidays
+        $allHolidays = \App\Models\Holiday::orderBy('is_national_holiday', 'asc')
+            ->orderBy('date', 'desc')
+            ->get();
 
         return view('admin.rooms.details', compact('rooms', 'holidayDates', 'allHolidays'));
     }

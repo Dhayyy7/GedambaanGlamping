@@ -190,10 +190,57 @@
         display: inline-block;
         margin: 0.15rem 0.1rem;
     }
+
+    .subnav-tabs {
+        display: flex;
+        gap: 0.75rem;
+        margin-bottom: 1.35rem;
+        flex-wrap: wrap;
+    }
+
+    .subnav-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.65rem 1.15rem;
+        border-radius: 12px;
+        font-size: 0.88rem;
+        font-weight: 700;
+        text-decoration: none;
+        background: #ffffff;
+        color: #475569;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+        transition: all 0.2s ease;
+    }
+
+    .subnav-tab:hover {
+        border-color: #4f46e5;
+        color: #4f46e5;
+    }
+
+    .subnav-tab.active {
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        color: #ffffff;
+        border-color: transparent;
+        box-shadow: 0 6px 15px rgba(79, 70, 229, 0.25);
+    }
 </style>
 @endsection
 
 @section('content')
+
+<!-- Sub-Menu Navigation Tabs -->
+<div class="subnav-tabs">
+    <a href="{{ route('admin.rooms.details') }}" class="subnav-tab active">
+        <i class="fa-solid fa-calendar-days"></i>
+        <span>Detail Kamar & Kalender Ketersediaan</span>
+    </a>
+    <a href="{{ route('admin.holidays.index') }}" class="subnav-tab">
+        <i class="fa-solid fa-calendar-plus"></i>
+        <span>Input Weekend & Rate Tanggal Khusus</span>
+    </a>
+</div>
 
 <!-- Card Utama Detail Kamar & Kalender -->
 <div class="card" style="width: 100%;">
@@ -216,20 +263,25 @@
             $startOffset = $firstDay->dayOfWeek; // 0 = Sunday
         @endphp
 
-        <div style="display: flex; align-items: center; gap: 0.75rem;">
-            <button type="button" class="btn-submit" style="background-color: #7e22ce; width: auto; padding: 0.45rem 0.95rem; font-size: 0.8rem; box-shadow: 0 4px 12px rgba(126, 34, 206, 0.3);" onclick="openHolidayModal()">
+        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <a href="{{ route('admin.holidays.index') }}" class="btn-submit" style="background-color: #7e22ce; width: auto; padding: 0.45rem 0.95rem; font-size: 0.8rem; text-decoration: none; box-shadow: 0 4px 12px rgba(126, 34, 206, 0.3);">
                 <i class="fa-solid fa-calendar-plus"></i>
                 <span>Kelola Libur / Rate Weekend Khusus</span>
-            </button>
+            </a>
 
-            <!-- Month Filter Form -->
+            <!-- Month & Year Filter Form -->
             <form action="{{ route('admin.rooms.details') }}" method="GET" style="display: flex; align-items: center; gap: 0.5rem;">
                 <select name="cal_month" class="form-select" style="width: auto; padding: 0.4rem 0.85rem; border-radius: 8px; font-weight: 600;" onchange="this.form.submit()">
                     @for($m = 1; $m <= 12; $m++)
                         @php $mStr = sprintf('%02d', $m); @endphp
                         <option value="{{ $mStr }}" {{ $mStr == $calMonth ? 'selected' : '' }}>
-                            {{ \Carbon\Carbon::create(null, $m, 1)->translatedFormat('F') }} {{ $calYear }}
+                            {{ \Carbon\Carbon::create(null, $m, 1)->translatedFormat('F') }}
                         </option>
+                    @endfor
+                </select>
+                <select name="cal_year" class="form-select" style="width: auto; padding: 0.4rem 0.85rem; border-radius: 8px; font-weight: 600;" onchange="this.form.submit()">
+                    @for($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++)
+                        <option value="{{ $y }}" {{ $y == (int)$calYear ? 'selected' : '' }}>{{ $y }}</option>
                     @endfor
                 </select>
             </form>
