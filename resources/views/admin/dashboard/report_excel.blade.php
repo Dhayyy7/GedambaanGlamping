@@ -56,28 +56,28 @@
             <td colspan="9" style="border:none;"></td>
         </tr>
         <tr>
-            <td colspan="2">Total Pesanan</td>
-            <td colspan="2" class="kpi-val" style="text-align: right;">{{ $summary['total'] }} Pesanan</td>
+            <td colspan="2">Total Pesanan (Per Malam)</td>
+            <td colspan="2" class="kpi-val" style="text-align: right;">{{ $summary['total'] }} Malam ({{ $summary['total_transactions'] ?? $summary['total'] }} Transaksi)</td>
             <td colspan="9" style="border:none;"></td>
         </tr>
         <tr>
             <td colspan="2">Pesanan Lunas / Selesai</td>
-            <td colspan="2" class="kpi-val" style="text-align: right; color: #16a34a;">{{ $summary['lunas'] }} Pesanan</td>
+            <td colspan="2" class="kpi-val" style="text-align: right; color: #16a34a;">{{ $summary['lunas'] }} Malam ({{ $summary['lunas_transactions'] ?? $summary['lunas'] }} Transaksi)</td>
             <td colspan="9" style="border:none;"></td>
         </tr>
         <tr>
             <td colspan="2">DP 50%</td>
-            <td colspan="2" class="kpi-val" style="text-align: right; color: #7e22ce;">{{ $summary['dp'] }} Pesanan</td>
+            <td colspan="2" class="kpi-val" style="text-align: right; color: #7e22ce;">{{ $summary['dp'] }} Malam ({{ $summary['dp_transactions'] ?? $summary['dp'] }} Transaksi)</td>
             <td colspan="9" style="border:none;"></td>
         </tr>
         <tr>
             <td colspan="2">Pending WA</td>
-            <td colspan="2" class="kpi-val" style="text-align: right; color: #d97706;">{{ $summary['pending'] }} Pesanan</td>
+            <td colspan="2" class="kpi-val" style="text-align: right; color: #d97706;">{{ $summary['pending'] }} Malam ({{ $summary['pending_transactions'] ?? $summary['pending'] }} Transaksi)</td>
             <td colspan="9" style="border:none;"></td>
         </tr>
         <tr>
             <td colspan="2">Dibatalkan</td>
-            <td colspan="2" class="kpi-val" style="text-align: right; color: #dc2626;">{{ $summary['batal'] }} Pesanan</td>
+            <td colspan="2" class="kpi-val" style="text-align: right; color: #dc2626;">{{ $summary['batal'] }} Malam ({{ $summary['batal_transactions'] ?? $summary['batal'] }} Transaksi)</td>
             <td colspan="9" style="border:none;"></td>
         </tr>
         <tr>
@@ -145,7 +145,9 @@
                     <td>{{ $b->room->name ?? '-' }}</td>
                     <td style="text-align: center;">{{ $b->check_in_date ? $b->check_in_date->format('d/m/Y') : '-' }}</td>
                     <td style="text-align: center;">{{ $b->check_out_date ? $b->check_out_date->format('d/m/Y') : '-' }}</td>
-                    <td style="text-align: center;">{{ $b->total_nights }} Malam</td>
+                    <td style="text-align: center;">
+                        {{ $b->total_nights }} Malam{{ ($b->original_total_nights ?? 1) > 1 ? " (Hari {$b->night_number}/{$b->original_total_nights})" : '' }}
+                    </td>
                     <td>{{ $extrasStr }}</td>
                     <td style="text-align: center; font-weight: bold; color: #ea580c;">{{ ($b->admin_discount && $b->admin_discount > 0) ? number_format($b->admin_discount, 0) . '%' : '-' }}</td>
                     <td class="currency" style="text-align: right; font-weight: bold;">Rp {{ number_format($b->total_price, 0, ',', '.') }}</td>

@@ -209,7 +209,10 @@
             </div>
             <div class="stat-details">
                 <h3>Pemesanan Aktif</h3>
-                <div class="value">{{ $stats['active_bookings'] }} Pemesanan</div>
+                <div class="value">{{ $stats['active_bookings'] }} Malam</div>
+                <div class="stat-subtext">
+                    <i class="fa-solid fa-file-invoice" style="color: #16a34a;"></i> {{ $stats['active_transactions'] ?? 0 }} Transaksi
+                </div>
             </div>
         </div>
 
@@ -220,7 +223,11 @@
             </div>
             <div class="stat-details">
                 <h3>Pemesanan Aktif Bulan Ini</h3>
-                <div class="value" id="monthly_active_bookings_display">{{ $stats['monthly_active_bookings'] }} Pemesanan</div>
+                <div class="value" id="monthly_active_bookings_display">{{ $stats['monthly_active_bookings'] }} Malam</div>
+                <div class="stat-subtext">
+                    <i class="fa-solid fa-file-invoice" style="color: #0d9488;"></i>
+                    <span id="monthly_active_transactions_display">{{ $stats['monthly_active_transactions'] ?? 0 }} Transaksi</span>
+                </div>
             </div>
         </div>
 
@@ -235,9 +242,9 @@
             <div class="stat-details">
                 <h3>Booking Pending</h3>
                 @if($stats['pending_count'] > 0)
-                    <div class="value" style="color: #dc2626;">{{ $stats['pending_count'] }} Pemesanan</div>
+                    <div class="value" style="color: #dc2626;">{{ $stats['pending_count'] }} Malam</div>
                     <div class="stat-subtext" style="color: #dc2626; font-weight: 700;">
-                        <i class="fa-solid fa-triangle-exclamation"></i> Kunci 2 Jam - Perlu Cek
+                        <i class="fa-solid fa-triangle-exclamation"></i> {{ $stats['pending_transactions'] ?? 0 }} Transaksi · Kunci 2 Jam
                     </div>
                 @else
                     <div class="value" style="color: #16a34a;">0 Pending</div>
@@ -320,7 +327,7 @@
                     Grafik Pemesanan Homestay (Lunas vs Dibatalkan)
                 </h2>
                 <div style="font-size: 0.8rem; color: #64748b; margin-top: 0.2rem;">
-                    Perbandingan jumlah pesanan <span style="color: #2563eb; font-weight: 700;">Lunas (Biru)</span> dan <span style="color: #dc2626; font-weight: 700;">Dibatalkan (Merah)</span> per hari.
+                    Perbandingan jumlah kamar terisi <span style="color: #2563eb; font-weight: 700;">Lunas / Aktif (Biru)</span> dan <span style="color: #dc2626; font-weight: 700;">Dibatalkan (Merah)</span> per hari menginap.
                 </div>
             </div>
 
@@ -434,7 +441,7 @@
                                 if (label) {
                                     label += ': ';
                                 }
-                                label += context.parsed.y + ' Pemesanan';
+                                label += context.parsed.y + ' Unit / Malam';
                                 return label;
                             }
                         }
@@ -502,6 +509,9 @@
 
             if (data.monthly_active_bookings) {
                 document.getElementById('monthly_active_bookings_display').innerText = data.monthly_active_bookings;
+            }
+            if (data.monthly_active_transactions) {
+                document.getElementById('monthly_active_transactions_display').innerText = data.monthly_active_transactions;
             }
             if (data.formatted_real_revenue) {
                 document.getElementById('monthly_real_revenue_display').innerText = data.formatted_real_revenue;

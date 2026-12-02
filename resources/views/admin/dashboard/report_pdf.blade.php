@@ -184,23 +184,28 @@
     <div class="kpi-grid">
         <div class="kpi-card">
             <div class="label">Total Pesanan</div>
-            <div class="val">{{ $summary['total'] }}</div>
+            <div class="val">{{ $summary['total'] }} Malam</div>
+            <div style="font-size: 8px; color: #64748b; margin-top: 2px;">{{ $summary['total_transactions'] ?? $summary['total'] }} Transaksi</div>
         </div>
         <div class="kpi-card">
             <div class="label">Pesanan Lunas</div>
-            <div class="val" style="color: #16a34a;">{{ $summary['lunas'] }}</div>
+            <div class="val" style="color: #16a34a;">{{ $summary['lunas'] }} Malam</div>
+            <div style="font-size: 8px; color: #15803d; margin-top: 2px;">{{ $summary['lunas_transactions'] ?? $summary['lunas'] }} Transaksi</div>
         </div>
         <div class="kpi-card">
             <div class="label">DP 50%</div>
-            <div class="val" style="color: #7e22ce;">{{ $summary['dp'] }}</div>
+            <div class="val" style="color: #7e22ce;">{{ $summary['dp'] }} Malam</div>
+            <div style="font-size: 8px; color: #6b21a8; margin-top: 2px;">{{ $summary['dp_transactions'] ?? $summary['dp'] }} Transaksi</div>
         </div>
         <div class="kpi-card">
             <div class="label">Pending</div>
-            <div class="val" style="color: #d97706;">{{ $summary['pending'] }}</div>
+            <div class="val" style="color: #d97706;">{{ $summary['pending'] }} Malam</div>
+            <div style="font-size: 8px; color: #b45309; margin-top: 2px;">{{ $summary['pending_transactions'] ?? $summary['pending'] }} Transaksi</div>
         </div>
         <div class="kpi-card">
             <div class="label">Dibatalkan</div>
-            <div class="val" style="color: #dc2626;">{{ $summary['batal'] }}</div>
+            <div class="val" style="color: #dc2626;">{{ $summary['batal'] }} Malam</div>
+            <div style="font-size: 8px; color: #b91c1c; margin-top: 2px;">{{ $summary['batal_transactions'] ?? $summary['batal'] }} Transaksi</div>
         </div>
         <div class="kpi-card" style="background: #dcfce7;">
             <div class="label">Pendapatan Riil</div>
@@ -246,13 +251,23 @@
             @forelse($bookings as $idx => $b)
                 <tr>
                     <td style="text-align: center;">{{ $idx + 1 }}</td>
-                    <td style="font-family: monospace; font-weight: bold;">{{ $b->booking_code }}</td>
+                    <td style="font-family: monospace; font-weight: bold;">
+                        {{ $b->booking_code }}
+                        @if(($b->original_total_nights ?? 1) > 1)
+                            <div style="font-size: 8px; color: #6366f1; font-family: Arial, sans-serif;">Hari {{ $b->night_number }}/{{ $b->original_total_nights }}</div>
+                        @endif
+                    </td>
                     <td><strong>{{ $b->customer_name }}</strong></td>
                     <td>{{ $b->customer_phone }}</td>
                     <td>{{ $b->room->name ?? '-' }}</td>
                     <td>{{ $b->check_in_date ? $b->check_in_date->format('d/m/Y') : '-' }}</td>
                     <td>{{ $b->check_out_date ? $b->check_out_date->format('d/m/Y') : '-' }}</td>
-                    <td style="text-align: center;">{{ $b->total_nights }} Malam</td>
+                    <td style="text-align: center;">
+                        {{ $b->total_nights }} Malam
+                        @if(($b->original_total_nights ?? 1) > 1)
+                            <div style="font-size: 8px; color: #64748b;">({{ $b->night_number }}/{{ $b->original_total_nights }} Hari)</div>
+                        @endif
+                    </td>
                     <td style="font-weight: bold; color: #0f172a;">
                         Rp {{ number_format($b->total_price, 0, ',', '.') }}
                         @if($b->admin_discount && $b->admin_discount > 0)

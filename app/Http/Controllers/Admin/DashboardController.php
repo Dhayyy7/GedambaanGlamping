@@ -12,60 +12,157 @@ use Carbon\Carbon;
 class DashboardController extends Controller
 {
     /**
-     * Display the admin dashboard analytics.
+     * Resolve period bounds, display label, and overlapping bookings query filter.
      */
-    public function index(Request $request)
+    private function resolvePeriodContext(Request $request): array
     {
-        // 1. Calculate Real Stat Metrics
-        $totalRooms = Room::count();
-        $activeBookings = Booking::whereIn('status', [2, 3, 4])->count();
-        $pendingCount = Booking::where('status', 1)->count();
-
-        $currentMonth = $request->input('month', date('m'));
-        $currentYear = $request->input('year', date('Y'));
+        $month = (int) $request->input('month', date('m'));
+        $year = (int) $request->input('year', date('Y'));
         $startDate = $request->input('start_date');
         $endDate = $request->input('end_date');
         $hasDateFilter = $request->filled('start_date') || $request->filled('end_date');
 
-        $applyBookingDateFilter = function ($q) use ($hasDateFilter, $startDate, $endDate, $currentYear, $currentMonth) {
-            if ($hasDateFilter) {
-                if (!empty($startDate)) {
-                    $q->whereDate('check_in_date', '>=', $startDate);
-                }
-                if (!empty($endDate)) {
-                    $q->whereDate('check_in_date', '<=', $endDate);
-                }
-            } else {
-                $q->whereYear('check_in_date', $currentYear)
-                  ->whereMonth('check_in_date', (int)$currentMonth);
+        if ($hasDateFilter) {
+            $periodStart = !empty($startDate) ? Carbon::parse($startDate)->format('Y-m-d') : null;
+            $periodEnd = !empty($endDate) ? Carbon::parse($endDate)->format('Y-m-d') : null;
+
+            if ($periodStart && $periodEnd && $periodEnd < $periodStart) {
+                [$periodStart, $periodEnd] = [$periodEnd, $periodStart];
             }
-        };
 
-        $applyExpenseDateFilter = function ($q) use ($hasDateFilter, $startDate, $endDate, $currentYear, $currentMonth) {
-            if ($hasDateFilter) {
-                if (!empty($startDate)) {
-                    $q->whereDate('tanggal', '>=', $startDate);
-                }
-                if (!empty($endDate)) {
-                    $q->whereDate('tanggal', '<=', $endDate);
-                }
+            if ($periodStart && $periodEnd) {
+                $monthName = Carbon::parse($periodStart)->format('d/m/Y') . ' s/d ' . Carbon::parse($periodEnd)->format('d/m/Y');
+                $fileSuffix = $periodStart . '_sd_' . $periodEnd;
+            } elseif ($periodStart) {
+                $monthName = 'Mulai ' . Carbon::parse($periodStart)->format('d/m/Y');
+                $fileSuffix = 'Mulai_' . $periodStart;
             } else {
-                $q->whereYear('tanggal', $currentYear)
-                  ->whereMonth('tanggal', (int)$currentMonth);
+                $monthName = 'Sampai ' . Carbon::parse($periodEnd)->format('d/m/Y');
+                $fileSuffix = 'Sampai_' . $periodEnd;
             }
-        };
+            $displayYear = '';
+        } else {
+            $monthStart = Carbon::createFromDate($year, $month, 1);
+            $periodStart = $monthStart->copy()->startOfMonth()->format('Y-m-d');
+            $periodEnd = $monthStart->copy()->endOfMonth()->format('Y-m-d');
+            $monthName = $monthStart->translatedFormat('F');
+            $fileSuffix = str_replace(' ', '_', $monthName) . '_' . $year;
+            $displayYear = $year;
+        }
 
-        $monthlyActiveBookings = Booking::whereIn('status', [2, 3, 4])
-            ->tap($applyBookingDateFilter)
-            ->count();
+        return [
+            'month' => $month,
+            'year' => $year,
+            'display_year' => $displayYear,
+            'month_name' => $monthName,
+            'file_suffix' => $fileSuffix,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+            'has_date_filter' => $hasDateFilter,
+            'period_start' => $periodStart,
+            'period_end' => $periodEnd,
+        ];
+    }
 
-        $monthlyLunasRevenue = Booking::whereIn('status', [2, 3])
-            ->tap($applyBookingDateFilter)
-            ->sum('total_price');
+    /**
+     * Fetch bookings whose stay nights may overlap [$rangeStart, $rangeEnd].
+     */
+    private function fetchOverlappingBookings(?string $rangeStart, ?string $rangeEnd, array $statuses = [0, 1, 2, 3, 4])
+    {
+        $query = Booking::with(['room' => fn($q) => $q->withTrashed()])
+            ->whereIn('status', $statuses);
 
-        $monthlyDpTotal = Booking::where('status', 4)
-            ->tap($applyBookingDateFilter)
-            ->sum('total_price');
+        if ($rangeEnd !== null) {
+            $query->whereDate('check_in_date', '<=', $rangeEnd);
+        }
+
+        if ($rangeStart !== null) {
+            $query->where(function ($q) use ($rangeStart) {
+                $q->whereDate('check_out_date', '>', $rangeStart)
+                  ->orWhere(function ($sub) use ($rangeStart) {
+                      $sub->whereColumn('check_out_date', '<=', 'check_in_date')
+                          ->whereDate('check_in_date', '>=', $rangeStart);
+                  });
+            });
+        }
+
+        return $query->orderBy('check_in_date', 'asc')->get();
+    }
+
+    /**
+     * Count total nights across a collection of Booking records.
+     */
+    private function countTotalNightsFromBookings($bookings): int
+    {
+        $total = 0;
+        foreach ($bookings as $b) {
+            if ($b->check_in_date && $b->check_out_date) {
+                $in = Carbon::parse($b->check_in_date)->startOfDay();
+                $out = Carbon::parse($b->check_out_date)->startOfDay();
+                $total += max(1, $in->diffInDays($out, false) > 0 ? $in->diffInDays($out) : 1);
+            } else {
+                $total += max(1, (int) ($b->total_nights ?? 1));
+            }
+        }
+        return $total;
+    }
+
+    /**
+     * Display the admin dashboard analytics.
+     */
+    public function index(Request $request)
+    {
+        // 1. Calculate All-Time Real Stat Metrics (per stay night + transaction count)
+        $totalRooms = Room::count();
+
+        $allActiveRows = Booking::whereIn('status', [2, 3, 4])
+            ->get(['id', 'check_in_date', 'check_out_date', 'total_nights']);
+        $activeTransactions = $allActiveRows->count();
+        $activeBookings = $this->countTotalNightsFromBookings($allActiveRows);
+
+        $allPendingRows = Booking::where('status', 1)
+            ->get(['id', 'check_in_date', 'check_out_date', 'total_nights']);
+        $pendingTransactions = $allPendingRows->count();
+        $pendingCount = $this->countTotalNightsFromBookings($allPendingRows);
+
+        $ctx = $this->resolvePeriodContext($request);
+        $currentMonth = sprintf('%02d', $ctx['month']);
+        $currentYear = $ctx['year'];
+        $startDate = $ctx['start_date'];
+        $endDate = $ctx['end_date'];
+        $hasDateFilter = $ctx['has_date_filter'];
+        $periodStart = $ctx['period_start'];
+        $periodEnd = $ctx['period_end'];
+
+        // Determine Chart Date Range
+        if ($hasDateFilter) {
+            $chartStart = !empty($periodStart) ? Carbon::parse($periodStart) : Carbon::parse($periodEnd)->startOfMonth();
+            $chartEnd = !empty($periodEnd) ? Carbon::parse($periodEnd) : Carbon::parse($periodStart)->endOfMonth();
+            if ($chartEnd->lt($chartStart)) {
+                [$chartStart, $chartEnd] = [$chartEnd, $chartStart];
+            }
+            if ($chartStart->diffInDays($chartEnd) > 62) {
+                $chartEnd = (clone $chartStart)->addDays(62);
+            }
+        } else {
+            $chartStart = Carbon::createFromDate($currentYear, (int) $currentMonth, 1)->startOfMonth();
+            $chartEnd = $chartStart->copy()->endOfMonth();
+        }
+
+        // Fetch bookings overlapping the union of KPI period & chart window
+        $fetchStart = $periodStart !== null ? min($periodStart, $chartStart->format('Y-m-d')) : null;
+        $fetchEnd = $periodEnd !== null ? max($periodEnd, $chartEnd->format('Y-m-d')) : null;
+        $overlappingBookings = $this->fetchOverlappingBookings($fetchStart, $fetchEnd, [0, 2, 3, 4]);
+
+        // Expand bookings into per-night entries for KPI period
+        $periodNightEntries = Booking::expandNightEntries($overlappingBookings, $periodStart, $periodEnd);
+        $activePeriodNights = $periodNightEntries->whereIn('status', [2, 3, 4]);
+
+        $monthlyActiveBookings = $activePeriodNights->count();
+        $monthlyActiveTransactions = $activePeriodNights->pluck('booking_id')->unique()->count();
+
+        $monthlyLunasRevenue = $activePeriodNights->whereIn('status', [2, 3])->sum('total_price');
+        $monthlyDpTotal = $activePeriodNights->where('status', 4)->sum('total_price');
 
         // Pendapatan Riil: Lunas/Selesai (100%) + DP 50% (dihitung 50% yang sudah masuk rekening)
         $monthlyRealRevenue = $monthlyLunasRevenue + ($monthlyDpTotal * 0.5);
@@ -73,52 +170,46 @@ class DashboardController extends Controller
         // Estimasi Pendapatan: Lunas/Selesai (100%) + DP 50% (dihitung 100% jika lunas nanti)
         $monthlyRevenue = $monthlyLunasRevenue + $monthlyDpTotal;
 
-        $monthlyExpense = Expense::query()
-            ->tap($applyExpenseDateFilter)
-            ->sum('harga');
+        // Expenses filtered by period
+        $expenseQuery = Expense::query();
+        if ($periodStart !== null) {
+            $expenseQuery->whereDate('tanggal', '>=', $periodStart);
+        }
+        if ($periodEnd !== null) {
+            $expenseQuery->whereDate('tanggal', '<=', $periodEnd);
+        }
+        $monthlyExpense = $expenseQuery->sum('harga');
 
         $netIncome = $monthlyRevenue - $monthlyExpense;
 
-        // 2. Prepare Grouped Bar Chart Data for selected month or date range
+        // 2. Prepare Grouped Bar Chart Data (per stay night on each day)
+        $chartNightEntries = Booking::expandNightEntries(
+            $overlappingBookings,
+            $chartStart->format('Y-m-d'),
+            $chartEnd->format('Y-m-d')
+        );
+
+        $lunasPerDay = $chartNightEntries
+            ->whereIn('status', [2, 3, 4])
+            ->groupBy('stay_date_str')
+            ->map->count();
+
+        $batalPerDay = $chartNightEntries
+            ->where('status', 0)
+            ->groupBy('stay_date_str')
+            ->map->count();
+
         $chartLabels = [];
         $chartDataLunas = [];
         $chartDataBatal = [];
 
-        if ($hasDateFilter) {
-            $chartStart = !empty($startDate) ? Carbon::parse($startDate) : Carbon::parse($endDate)->startOfMonth();
-            $chartEnd = !empty($endDate) ? Carbon::parse($endDate) : Carbon::parse($startDate)->endOfMonth();
-            if ($chartEnd->lt($chartStart)) {
-                [$chartStart, $chartEnd] = [$chartEnd, $chartStart];
-            }
-            // Limit chart loop to max 62 days for readability
-            if ($chartStart->diffInDays($chartEnd) > 62) {
-                $chartEnd = (clone $chartStart)->addDays(62);
-            }
-
-            $cursor = clone $chartStart;
-            while ($cursor->lte($chartEnd)) {
-                $dateStr = $cursor->format('Y-m-d');
-                $chartLabels[] = $cursor->format('d M');
-
-                $lunasCount = Booking::whereIn('status', [2, 3, 4])->whereDate('check_in_date', $dateStr)->count();
-                $batalCount = Booking::where('status', 0)->whereDate('check_in_date', $dateStr)->count();
-
-                $chartDataLunas[] = $lunasCount;
-                $chartDataBatal[] = $batalCount;
-                $cursor->addDay();
-            }
-        } else {
-            $daysInMonth = Carbon::createFromDate((int)$currentYear, (int)$currentMonth, 1)->daysInMonth;
-            for ($day = 1; $day <= $daysInMonth; $day++) {
-                $dateStr = sprintf('%04d-%02d-%02d', $currentYear, $currentMonth, $day);
-                $chartLabels[] = $day . ' ' . Carbon::createFromDate((int)$currentYear, (int)$currentMonth, 1)->format('M');
-
-                $lunasCount = Booking::whereIn('status', [2, 3, 4])->whereDate('check_in_date', $dateStr)->count();
-                $batalCount = Booking::where('status', 0)->whereDate('check_in_date', $dateStr)->count();
-
-                $chartDataLunas[] = $lunasCount;
-                $chartDataBatal[] = $batalCount;
-            }
+        $cursor = clone $chartStart;
+        while ($cursor->lte($chartEnd)) {
+            $dateStr = $cursor->format('Y-m-d');
+            $chartLabels[] = $hasDateFilter ? $cursor->format('d M') : ($cursor->day . ' ' . $cursor->format('M'));
+            $chartDataLunas[] = (int) ($lunasPerDay[$dateStr] ?? 0);
+            $chartDataBatal[] = (int) ($batalPerDay[$dateStr] ?? 0);
+            $cursor->addDay();
         }
 
         // Return JSON for AJAX filter request
@@ -127,7 +218,8 @@ class DashboardController extends Controller
                 'labels' => $chartLabels,
                 'lunas' => $chartDataLunas,
                 'batal' => $chartDataBatal,
-                'monthly_active_bookings' => $monthlyActiveBookings . ' Pemesanan',
+                'monthly_active_bookings' => $monthlyActiveBookings . ' Malam',
+                'monthly_active_transactions' => $monthlyActiveTransactions . ' Transaksi',
                 'formatted_real_revenue' => 'Rp ' . number_format($monthlyRealRevenue, 0, ',', '.'),
                 'formatted_revenue' => 'Rp ' . number_format($monthlyRevenue, 0, ',', '.'),
                 'formatted_expense' => 'Rp ' . number_format($monthlyExpense, 0, ',', '.'),
@@ -138,12 +230,15 @@ class DashboardController extends Controller
         $stats = [
             'total_rooms' => $totalRooms,
             'active_bookings' => $activeBookings,
+            'active_transactions' => $activeTransactions,
             'monthly_active_bookings' => $monthlyActiveBookings,
+            'monthly_active_transactions' => $monthlyActiveTransactions,
             'monthly_real_revenue' => $monthlyRealRevenue,
             'monthly_revenue' => $monthlyRevenue,
             'monthly_expense' => $monthlyExpense,
             'net_income' => $netIncome,
             'pending_count' => $pendingCount,
+            'pending_transactions' => $pendingTransactions,
         ];
 
         return view('admin.dashboard.index', compact(
@@ -159,137 +254,97 @@ class DashboardController extends Controller
     }
 
     /**
-     * Display printable PDF report of monthly / date-filtered bookings.
+     * Build expanded per-night report data & summary for PDF and Excel exports.
+     */
+    private function buildReportData(Request $request): array
+    {
+        $ctx = $this->resolvePeriodContext($request);
+        $periodStart = $ctx['period_start'];
+        $periodEnd = $ctx['period_end'];
+
+        $overlappingBookings = $this->fetchOverlappingBookings($periodStart, $periodEnd);
+        $nightEntries = Booking::expandNightEntries($overlappingBookings, $periodStart, $periodEnd);
+
+        $expenseQuery = Expense::query();
+        if ($periodStart !== null) {
+            $expenseQuery->whereDate('tanggal', '>=', $periodStart);
+        }
+        if ($periodEnd !== null) {
+            $expenseQuery->whereDate('tanggal', '<=', $periodEnd);
+        }
+        $expenses = $expenseQuery->sum('harga');
+
+        $lunasEntries = $nightEntries->whereIn('status', [2, 3]);
+        $dpEntries = $nightEntries->where('status', 4);
+        $pendingEntries = $nightEntries->where('status', 1);
+        $batalEntries = $nightEntries->where('status', 0);
+
+        $lunasRevenue = $lunasEntries->sum('total_price');
+        $dpTotal = $dpEntries->sum('total_price');
+        $realRevenue = $lunasRevenue + ($dpTotal * 0.5);
+        $revenue = $lunasRevenue + $dpTotal;
+
+        $summary = [
+            'total' => $nightEntries->count(),
+            'total_transactions' => $nightEntries->pluck('booking_id')->unique()->count(),
+            'lunas' => $lunasEntries->count(),
+            'lunas_transactions' => $lunasEntries->pluck('booking_id')->unique()->count(),
+            'dp' => $dpEntries->count(),
+            'dp_transactions' => $dpEntries->pluck('booking_id')->unique()->count(),
+            'pending' => $pendingEntries->count(),
+            'pending_transactions' => $pendingEntries->pluck('booking_id')->unique()->count(),
+            'batal' => $batalEntries->count(),
+            'batal_transactions' => $batalEntries->pluck('booking_id')->unique()->count(),
+            'real_revenue' => $realRevenue,
+            'revenue' => $revenue,
+            'expense' => $expenses,
+            'net_income' => $revenue - $expenses,
+        ];
+
+        return [
+            'ctx' => $ctx,
+            'bookings' => $nightEntries,
+            'summary' => $summary,
+        ];
+    }
+
+    /**
+     * Display printable PDF report of monthly / date-filtered bookings (split per night).
      */
     public function reportPdf(Request $request)
     {
-        $month = (int) $request->input('month', date('m'));
-        $year = (int) $request->input('year', date('Y'));
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
-        $hasDateFilter = $request->filled('start_date') || $request->filled('end_date');
-
         $setting = \App\Models\Setting::first() ?? new \App\Models\Setting([
             'homestay_name' => 'Gedambaan Glamping',
             'address' => 'Pantai Gedambaan, Kotabaru, Kalimantan Selatan',
             'wa_number' => '08776905151',
         ]);
 
-        $bookingQuery = Booking::with('room');
-        $expenseQuery = Expense::query();
-
-        if ($hasDateFilter) {
-            if (!empty($startDate)) {
-                $bookingQuery->whereDate('check_in_date', '>=', $startDate);
-                $expenseQuery->whereDate('tanggal', '>=', $startDate);
-            }
-            if (!empty($endDate)) {
-                $bookingQuery->whereDate('check_in_date', '<=', $endDate);
-                $expenseQuery->whereDate('tanggal', '<=', $endDate);
-            }
-            if (!empty($startDate) && !empty($endDate)) {
-                $monthName = Carbon::parse($startDate)->format('d/m/Y') . ' s/d ' . Carbon::parse($endDate)->format('d/m/Y');
-            } elseif (!empty($startDate)) {
-                $monthName = 'Mulai ' . Carbon::parse($startDate)->format('d/m/Y');
-            } else {
-                $monthName = 'Sampai ' . Carbon::parse($endDate)->format('d/m/Y');
-            }
-            $year = '';
-        } else {
-            $bookingQuery->whereYear('check_in_date', $year)->whereMonth('check_in_date', $month);
-            $expenseQuery->whereYear('tanggal', $year)->whereMonth('tanggal', $month);
-            $monthName = Carbon::createFromDate($year, $month, 1)->translatedFormat('F');
-        }
-
-        $bookings = $bookingQuery->orderBy('check_in_date', 'asc')->get();
-        $expenses = $expenseQuery->sum('harga');
-
-        $lunasRevenue = $bookings->whereIn('status', [2, 3])->sum('total_price');
-        $dpTotal = $bookings->where('status', 4)->sum('total_price');
-        $realRevenue = $lunasRevenue + ($dpTotal * 0.5);
-        $revenue = $lunasRevenue + $dpTotal;
-
-        $summary = [
-            'total' => $bookings->count(),
-            'lunas' => $bookings->whereIn('status', [2, 3])->count(),
-            'dp' => $bookings->where('status', 4)->count(),
-            'pending' => $bookings->where('status', 1)->count(),
-            'batal' => $bookings->where('status', 0)->count(),
-            'real_revenue' => $realRevenue,
-            'revenue' => $revenue,
-            'expense' => $expenses,
-            'net_income' => $revenue - $expenses,
-        ];
+        $report = $this->buildReportData($request);
+        $bookings = $report['bookings'];
+        $summary = $report['summary'];
+        $month = $report['ctx']['month'];
+        $year = $report['ctx']['display_year'];
+        $monthName = $report['ctx']['month_name'];
 
         return view('admin.dashboard.report_pdf', compact('setting', 'bookings', 'summary', 'month', 'year', 'monthName'));
     }
 
     /**
-     * Export monthly / date-filtered bookings to beautifully formatted Excel (.xls) file.
+     * Export monthly / date-filtered bookings to beautifully formatted Excel (.xls) file (split per night).
      */
     public function reportExcel(Request $request)
     {
-        $month = (int) $request->input('month', date('m'));
-        $year = (int) $request->input('year', date('Y'));
-        $startDate = $request->input('start_date');
-        $endDate = $request->input('end_date');
-        $hasDateFilter = $request->filled('start_date') || $request->filled('end_date');
-
         $setting = \App\Models\Setting::first() ?? new \App\Models\Setting([
             'homestay_name' => 'Gedambaan Glamping',
             'address' => 'Pantai Gedambaan, Kotabaru, Kalimantan Selatan',
         ]);
 
-        $bookingQuery = Booking::with('room');
-        $expenseQuery = Expense::query();
-
-        if ($hasDateFilter) {
-            if (!empty($startDate)) {
-                $bookingQuery->whereDate('check_in_date', '>=', $startDate);
-                $expenseQuery->whereDate('tanggal', '>=', $startDate);
-            }
-            if (!empty($endDate)) {
-                $bookingQuery->whereDate('check_in_date', '<=', $endDate);
-                $expenseQuery->whereDate('tanggal', '<=', $endDate);
-            }
-            if (!empty($startDate) && !empty($endDate)) {
-                $monthName = Carbon::parse($startDate)->format('d/m/Y') . ' s/d ' . Carbon::parse($endDate)->format('d/m/Y');
-                $fileSuffix = $startDate . '_sd_' . $endDate;
-            } elseif (!empty($startDate)) {
-                $monthName = 'Mulai ' . Carbon::parse($startDate)->format('d/m/Y');
-                $fileSuffix = 'Mulai_' . $startDate;
-            } else {
-                $monthName = 'Sampai ' . Carbon::parse($endDate)->format('d/m/Y');
-                $fileSuffix = 'Sampai_' . $endDate;
-            }
-            $year = '';
-            $fileName = 'Laporan_Pemesanan_' . $fileSuffix . '.xls';
-        } else {
-            $bookingQuery->whereYear('check_in_date', $year)->whereMonth('check_in_date', $month);
-            $expenseQuery->whereYear('tanggal', $year)->whereMonth('tanggal', $month);
-            $monthName = Carbon::createFromDate($year, $month, 1)->translatedFormat('F');
-            $fileName = 'Laporan_Pemesanan_' . str_replace(' ', '_', $monthName) . '_' . $year . '.xls';
-        }
-
-        $bookings = $bookingQuery->orderBy('check_in_date', 'asc')->get();
-        $expenses = $expenseQuery->sum('harga');
-
-        $lunasRevenue = $bookings->whereIn('status', [2, 3])->sum('total_price');
-        $dpTotal = $bookings->where('status', 4)->sum('total_price');
-        $realRevenue = $lunasRevenue + ($dpTotal * 0.5);
-        $revenue = $lunasRevenue + $dpTotal;
-
-        $summary = [
-            'total' => $bookings->count(),
-            'lunas' => $bookings->whereIn('status', [2, 3])->count(),
-            'dp' => $bookings->where('status', 4)->count(),
-            'pending' => $bookings->where('status', 1)->count(),
-            'batal' => $bookings->where('status', 0)->count(),
-            'real_revenue' => $realRevenue,
-            'revenue' => $revenue,
-            'expense' => $expenses,
-            'net_income' => $revenue - $expenses,
-        ];
+        $report = $this->buildReportData($request);
+        $bookings = $report['bookings'];
+        $summary = $report['summary'];
+        $year = $report['ctx']['display_year'];
+        $monthName = $report['ctx']['month_name'];
+        $fileName = 'Laporan_Pemesanan_' . $report['ctx']['file_suffix'] . '.xls';
 
         return response()->view('admin.dashboard.report_excel', compact(
             'setting', 'bookings', 'summary', 'monthName', 'year'
