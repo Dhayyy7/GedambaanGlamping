@@ -30,6 +30,24 @@ class BookingController extends Controller
     }
 
     /**
+     * Extract active booking filter/pagination query params from hidden form inputs.
+     */
+    private function getFilterParams(Request $request): array
+    {
+        $keys = ['start_date', 'end_date', 'status', 'search', 'code', 'page'];
+        $params = [];
+
+        foreach ($keys as $key) {
+            $val = $request->input("filter_{$key}");
+            if ($val !== null && $val !== '') {
+                $params[$key] = $val;
+            }
+        }
+
+        return $params;
+    }
+
+    /**
      * Display a listing of bookings.
      */
     public function index(Request $request)
@@ -275,7 +293,7 @@ class BookingController extends Controller
             ? "{$count} pemesanan kamar berhasil disimpan sekaligus dengan Kode: {$codesText}"
             : "Pemesanan baru berhasil disimpan dengan Kode: {$codesText}";
 
-        return redirect()->route('admin.bookings.index')->with('success', $msg);
+        return redirect()->route('admin.bookings.index', $this->getFilterParams($request))->with('success', $msg);
     }
 
     /**
@@ -427,30 +445,30 @@ class BookingController extends Controller
             'extra_facilities' => $savedExtraFacilities,
         ]);
 
-        return redirect()->route('admin.bookings.index')->with('success', 'Data pemesanan berhasil diperbarui!');
+        return redirect()->route('admin.bookings.index', $this->getFilterParams($request))->with('success', 'Data pemesanan berhasil diperbarui!');
     }
 
     /**
      * Remove the specified booking from storage (Soft Delete).
      */
-    public function destroy(Booking $booking)
+    public function destroy(Request $request, Booking $booking)
     {
         $booking->delete();
 
-        return redirect()->route('admin.bookings.index')->with('success', 'Data pemesanan berhasil dihapus (Soft Delete)!');
+        return redirect()->route('admin.bookings.index', $this->getFilterParams($request))->with('success', 'Data pemesanan berhasil dihapus (Soft Delete)!');
     }
 
     /**
      * Quick update booking status to Lunas (2).
      */
-    public function markAsLunas(Booking $booking)
+    public function markAsLunas(Request $request, Booking $booking)
     {
         $booking->update([
             'status' => 2,
             'expired_at' => null,
         ]);
 
-        return redirect()->route('admin.bookings.index')->with('success', 'Status pemesanan ' . $booking->booking_code . ' berhasil diubah menjadi LUNAS!');
+        return redirect()->route('admin.bookings.index', $this->getFilterParams($request))->with('success', 'Status pemesanan ' . $booking->booking_code . ' berhasil diubah menjadi LUNAS!');
     }
 
     /**

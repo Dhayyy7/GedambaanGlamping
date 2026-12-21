@@ -10,6 +10,11 @@
 
         <form action="{{ route('admin.bookings.store') }}" method="POST" id="createBookingForm" onsubmit="return validateCreateBookingForm()">
             @csrf
+            @foreach(request()->only(['start_date', 'end_date', 'status', 'search', 'code', 'page']) as $filterKey => $filterVal)
+                @if($filterVal !== null && $filterVal !== '')
+                    <input type="hidden" name="filter_{{ $filterKey }}" value="{{ $filterVal }}">
+                @endif
+            @endforeach
 
             <div class="form-group">
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.45rem; flex-wrap: wrap; gap: 0.5rem;">

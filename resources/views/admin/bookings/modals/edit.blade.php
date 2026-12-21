@@ -11,6 +11,11 @@
         <form id="editForm" method="POST" onsubmit="return confirmSubmit(this, 'Anda Yakin Akan Merubah Status Booking ini?', 'Konfirmasi Perubahan Status');">
             @csrf
             @method('PUT')
+            @foreach(request()->only(['start_date', 'end_date', 'status', 'search', 'code', 'page']) as $filterKey => $filterVal)
+                @if($filterVal !== null && $filterVal !== '')
+                    <input type="hidden" name="filter_{{ $filterKey }}" value="{{ $filterVal }}">
+                @endif
+            @endforeach
 
             <div class="form-group">
                 <label for="edit_status" class="form-label">Status Pemesanan</label>

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
     'address',
     'gmap_link',
     'media_assets',
+    'hide_check_room',
 ])]
 class Setting extends Model
 {
@@ -28,6 +29,7 @@ class Setting extends Model
     {
         return [
             'media_assets' => 'array',
+            'hide_check_room' => 'boolean',
         ];
     }
 
@@ -45,6 +47,7 @@ class Setting extends Model
                 'address' => 'Tepi Pantai Gedambaan, Kotabaru, Kalimantan Selatan',
                 'gmap_link' => 'https://maps.google.com/?q=Pantai+Gedambaan+Kotabaru',
                 'media_assets' => [],
+                'hide_check_room' => false,
             ]
         );
     }

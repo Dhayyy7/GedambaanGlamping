@@ -32,6 +32,10 @@ class LandingController extends Controller
     {
         $setting = Setting::getSetting();
 
+        if ($setting->hide_check_room) {
+            return view('landing.check-room-maintenance', compact('setting'));
+        }
+
         $calMonth = sprintf('%02d', (int) $request->input('cal_month', date('m')));
         $calYear = (int) $request->input('cal_year', date('Y'));
 

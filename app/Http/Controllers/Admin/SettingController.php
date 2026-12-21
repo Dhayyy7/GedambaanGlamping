@@ -109,6 +109,7 @@ class SettingController extends Controller
             'gmap_link' => $gmapLink,
             'logo' => $logoPath,
             'media_assets' => $reindexedAssets,
+            'hide_check_room' => $request->boolean('hide_check_room'),
         ]);
 
         return redirect()->route('admin.settings.index')->with('success', 'Pengaturan Homestay & Media Asset berhasil diperbarui!');

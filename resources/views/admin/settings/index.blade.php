@@ -105,6 +105,84 @@
     .btn-add-asset:hover {
         background-color: #c7d2fe;
     }
+
+    /* Toggle Switch Styling */
+    .toggle-setting-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.9rem 1rem;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        background-color: #f8fafc;
+        margin-top: 0.35rem;
+    }
+
+    .toggle-switch {
+        position: relative;
+        display: inline-block;
+        width: 48px;
+        height: 26px;
+        flex-shrink: 0;
+    }
+
+    .toggle-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    .toggle-slider {
+        position: absolute;
+        cursor: pointer;
+        inset: 0;
+        background-color: #cbd5e1;
+        transition: 0.25s;
+        border-radius: 999px;
+    }
+
+    .toggle-slider:before {
+        position: absolute;
+        content: "";
+        height: 20px;
+        width: 20px;
+        left: 3px;
+        bottom: 3px;
+        background-color: #ffffff;
+        transition: 0.25s;
+        border-radius: 50%;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .toggle-switch input:checked + .toggle-slider {
+        background-color: #d97706;
+    }
+
+    .toggle-switch input:checked + .toggle-slider:before {
+        transform: translateX(22px);
+    }
+
+    .toggle-status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        margin-left: 0.4rem;
+    }
+
+    .toggle-status-badge.is-on {
+        background-color: #fef3c7;
+        color: #92400e;
+    }
+
+    .toggle-status-badge.is-off {
+        background-color: #dcfce7;
+        color: #166534;
+    }
 </style>
 @endsection
 
@@ -164,6 +242,29 @@
                 <input type="text" id="gmap_link" name="gmap_link" class="form-input" value="{{ old('gmap_link', $setting->gmap_link) }}" placeholder="https://maps.google.com/?q=Lokasi+Homestay">
                 <div style="font-size: 0.75rem; color: #64748b; margin-top: 0.3rem;">
                     Link ini akan digunakan untuk tombol petunjuk arah Google Maps di Landing Page.
+                </div>
+            </div>
+
+            <!-- Hide / Maintenance Halaman Check Room -->
+            <div class="form-group" style="margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #e2e8f0;">
+                <label class="form-label" style="display: flex; align-items: center;">
+                    <span>Hide Halaman Check Room</span>
+                    <span id="check_room_status_badge" class="toggle-status-badge {{ old('hide_check_room', $setting->hide_check_room) ? 'is-on' : 'is-off' }}">
+                        {{ old('hide_check_room', $setting->hide_check_room) ? 'ON (Maintenance)' : 'OFF (Aktif)' }}
+                    </span>
+                </label>
+
+                <div class="toggle-setting-box">
+                    <div style="font-size: 0.82rem; color: #475569; line-height: 1.45;">
+                        <strong>Mode Maintenance <code>/check-room</code></strong><br>
+                        <span style="color: #64748b; font-size: 0.75rem;">
+                            Saat <strong>ON</strong>, halaman Check Room menampilkan tampilan <em>Sedang Maintenance</em>. Saat <strong>OFF</strong>, halaman dapat diakses normal.
+                        </span>
+                    </div>
+                    <label class="toggle-switch" title="Aktifkan/Nonaktifkan Mode Maintenance Check Room">
+                        <input type="checkbox" id="hide_check_room" name="hide_check_room" value="1" {{ old('hide_check_room', $setting->hide_check_room) ? 'checked' : '' }} onchange="updateCheckRoomToggleBadge(this)">
+                        <span class="toggle-slider"></span>
+                    </label>
                 </div>
             </div>
 
@@ -270,6 +371,20 @@
             btn.closest('.dynamic-asset-input-row').remove();
         } else {
             btn.closest('.dynamic-asset-input-row').querySelector('input').value = '';
+        }
+    }
+
+    function updateCheckRoomToggleBadge(checkbox) {
+        const badge = document.getElementById('check_room_status_badge');
+        if (!badge) return;
+        if (checkbox.checked) {
+            badge.textContent = 'ON (Maintenance)';
+            badge.classList.remove('is-off');
+            badge.classList.add('is-on');
+        } else {
+            badge.textContent = 'OFF (Aktif)';
+            badge.classList.remove('is-on');
+            badge.classList.add('is-off');
         }
     }
 </script>

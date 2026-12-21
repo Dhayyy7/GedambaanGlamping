@@ -475,6 +475,11 @@
                             <form action="{{ route('admin.bookings.mark-lunas', $b->id) }}" method="POST">
                                 @csrf
                                 @method('PATCH')
+                                @foreach(request()->only(['start_date', 'end_date', 'status', 'search', 'code', 'page']) as $filterKey => $filterVal)
+                                    @if($filterVal !== null && $filterVal !== '')
+                                        <input type="hidden" name="filter_{{ $filterKey }}" value="{{ $filterVal }}">
+                                    @endif
+                                @endforeach
                                 <button type="button" class="btn-lunas" onclick="confirmSubmit(this.form, 'Apakah Anda yakin ingin langsung mengubah status booking {{ $b->booking_code }} menjadi LUNAS?', 'Konfirmasi Pelunasan')">
                                     <i class="fa-solid fa-circle-check"></i>
                                     <span>Lunas</span>
@@ -502,6 +507,11 @@
                             <form action="{{ route('admin.bookings.destroy', $b->id) }}" method="POST">
                                 @csrf
                                 @method('DELETE')
+                                @foreach(request()->only(['start_date', 'end_date', 'status', 'search', 'code', 'page']) as $filterKey => $filterVal)
+                                    @if($filterVal !== null && $filterVal !== '')
+                                        <input type="hidden" name="filter_{{ $filterKey }}" value="{{ $filterVal }}">
+                                    @endif
+                                @endforeach
                                 <button type="button" class="btn-delete" onclick="confirmDelete(this, 'Apakah Anda yakin ingin menghapus pemesanan {{ $b->booking_code }}?')">
                                     <i class="fa-solid fa-trash-can"></i>
                                     <span>Hapus</span>
