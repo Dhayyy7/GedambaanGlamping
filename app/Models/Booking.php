@@ -223,7 +223,20 @@ class Booking extends Model
         }
 
         return $entries->sortBy(function ($entry) {
-            return $entry->stay_date_str . '_' . str_pad((string) $entry->booking_id, 10, '0', STR_PAD_LEFT) . '_' . str_pad((string) $entry->night_number, 4, '0', STR_PAD_LEFT);
+            $roomCode = strtoupper(trim((string) ($entry->room->code ?? '')));
+            $naturalRoomCode = preg_replace_callback(
+                '/\d+/',
+                fn($m) => str_pad($m[0], 6, '0', STR_PAD_LEFT),
+                $roomCode
+            );
+            if ($naturalRoomCode === '' || $naturalRoomCode === null) {
+                $naturalRoomCode = 'ZZZZZZ';
+            }
+
+            return $entry->stay_date_str
+                . '_' . $naturalRoomCode
+                . '_' . str_pad((string) $entry->booking_id, 10, '0', STR_PAD_LEFT)
+                . '_' . str_pad((string) $entry->night_number, 4, '0', STR_PAD_LEFT);
         })->values();
     }
 }
